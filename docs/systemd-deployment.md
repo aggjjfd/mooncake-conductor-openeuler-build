@@ -32,6 +32,7 @@ Conductor 当前版本的 HTTP/RPC 服务监听所有网卡，没有 bind-addres
 │   ├── mooncake_conductor
 │   ├── *.so*                                       # 同目录随包运行时库，RPATH=$ORIGIN
 │   ├── include/conductor/...
+│   ├── src/                                        # 源码（mooncake-conductor、mooncake-common、cmake）
 │   ├── conf/conductor_config.example.yaml
 │   ├── conf/vllm-ascend-kv-events.conf.example
 │   ├── conf/mooncake_master_kv_events.example.json

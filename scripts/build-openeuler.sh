@@ -99,6 +99,13 @@ cp packaging/mooncake-conductor.service "${OUT}/"
 cp packaging/conductor.env.example "${OUT}/"
 cp docs/systemd-deployment.md "${OUT}/部署说明-${PKG_VERSION}.md"
 
+mkdir -p "${OUT}/src"
+cp -a "${WORK}/Mooncake/mooncake-conductor" "${OUT}/src/"
+cp -a "${WORK}/Mooncake/mooncake-common" "${OUT}/src/"
+cp -a "${WORK}/Mooncake/cmake" "${OUT}/src/"
+cp -a "${WORK}/Mooncake/LICENSE-APACHE" "${OUT}/src/" 2>/dev/null || true
+echo "${MOONCAKE_COMMIT}" > "${OUT}/src/MOONCAKE_COMMIT"
+
 declare -A copied=()
 is_system_lib() {
   case "$(basename "$1")" in
