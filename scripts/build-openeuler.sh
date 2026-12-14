@@ -5,6 +5,7 @@ MOONCAKE_COMMIT="${MOONCAKE_COMMIT:?MOONCAKE_COMMIT is required}"
 TARGET_ARCH="${TARGET_ARCH:?TARGET_ARCH is required}"
 YLT_COMMIT="de066540b0089818045c5434de9dfd2cef921196"
 MSGPACK_VERSION="6.1.1"
+GLOG_VERSION="0.7.1"
 GTEST_VERSION="1.15.2"
 JOBS="$(nproc)"
 PKG_VERSION="${PKG_VERSION:-0.1.0-${MOONCAKE_COMMIT:0:7}}"
@@ -22,7 +23,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   zstd build-essential cmake binutils curl ca-certificates git file findutils \
   patchelf pkg-config \
   libcurl4-openssl-dev libssl-dev libzmq3-dev libyaml-cpp-dev \
-  libjsoncpp-dev libgoogle-glog-dev libgflags-dev
+  libjsoncpp-dev
 
 gcc --version | head -1
 g++ --version | head -1
@@ -49,6 +50,21 @@ cmake -S "${WORK}/ylt-src" -B "${WORK}/ylt-build" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="${PREFIX}"
 cmake --build "${WORK}/ylt-build" --target install -j"${JOBS}"
+
+echo "=== install glog ${GLOG_VERSION} ==="
+mkdir -p "${WORK}/glog-src" "${WORK}/glog-build"
+curl -fsSL --retry 3 -o "${WORK}/glog.tar.gz" \
+  "https://github.com/google/glog/archive/refs/tags/v${GLOG_VERSION}.tar.gz"
+tar -xzf "${WORK}/glog.tar.gz" -C "${WORK}/glog-src" --strip-components=1
+cmake -S "${WORK}/glog-src" -B "${WORK}/glog-build" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+  -DCMAKE_PREFIX_PATH="${PREFIX}" \
+  -DBUILD_TESTING=OFF \
+  -DWITH_GFLAGS=OFF \
+  -DWITH_UNWIND=OFF
+cmake --build "${WORK}/glog-build" -j"${JOBS}"
+cmake --install "${WORK}/glog-build"
 
 echo "=== install googletest ${GTEST_VERSION} ==="
 mkdir -p "${WORK}/gtest-src" "${WORK}/gtest-build"
