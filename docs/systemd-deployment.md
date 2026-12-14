@@ -88,7 +88,7 @@ CONDUCTOR_CONFIG_PATH=/opt/mooncake-conductor/deploy/conf/conductor_config.yaml
 CONDUCTOR_LOG_LEVEL=info
 ```
 
-`conf/conductor_config.yaml` 示例（vLLM-Ascend + Mooncake Store 共享同一上下文）：
+`conf/conductor_config.yaml` 示例（同机 vLLM-Ascend 与 Mooncake Store master 写入同一上下文）：
 
 ```yaml
 http_server_port: 13333
@@ -97,7 +97,7 @@ rpc_server_port: 13334
 max_blocks_per_context: 200000
 
 kvevent_instance:
-  vllm-prefill-0:
+  vllm-0:
     type: vLLM
     endpoint: "tcp://127.0.0.1:5557"
     replay_endpoint: "tcp://127.0.0.1:5558"
@@ -114,7 +114,7 @@ kvevent_instance:
       python_hash_seed: "0"
       index_projection: low64_be
 
-  mooncake-store:
+  mooncake-master:
     type: Mooncake
     endpoint: "tcp://127.0.0.1:7557"
     # Mooncake 条目不要写 engine_http_base_url
