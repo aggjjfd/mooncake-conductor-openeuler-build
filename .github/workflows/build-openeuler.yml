@@ -1,0 +1,41 @@
+name: build-openeuler
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+            platform: linux/amd64
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build in OpenEuler 22.03 SP4 container
+        run: |
+          mkdir -p dist
+          docker run --rm --platform ${{ matrix.platform }} \
+            -e MOONCAKE_COMMIT=6585fea6847aa555baf3c3f0bc313b0e20a8b86c \
+            -e TARGET_ARCH=${{ matrix.arch }} \
+            -v "$PWD/scripts:/scripts:ro" \
+            -v "$PWD/dist:/dist" \
+            openeuler/openeuler:22.03-lts-sp4 \
+            bash -euxo pipefail /scripts/build-openeuler.sh
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: mooncake-conductor-openeuler-22.03-sp4-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
