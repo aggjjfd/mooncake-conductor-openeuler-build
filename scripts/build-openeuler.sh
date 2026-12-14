@@ -20,7 +20,7 @@ echo "=== apt dependencies ==="
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   zstd build-essential cmake binutils curl ca-certificates git file findutils \
-  patchelf pkg-config \
+  patchelf pkg-config libarchive-tools \
   libcurl4-openssl-dev libssl-dev libzmq3-dev libyaml-cpp-dev \
   libjsoncpp-dev
 
@@ -141,6 +141,22 @@ for so in "${OUT}"/libmooncake_conductor_client.so*; do
   [ -f "${so}" ] && copy_deps "${so}"
 done
 
+echo "=== swap in OpenEuler 22.03 SP4 gcc-toolset-12 C++ runtime ==="
+OE_LIB_ROOT="${WORK}/oe-libs"
+mkdir -p "${OE_LIB_ROOT}/extract"
+for pkg in gcc-toolset-12-libstdc++-12.3.1-18.oe2203sp4 gcc-toolset-12-libgcc-12.3.1-18.oe2203sp4; do
+  curl -fsSL --retry 3 -o "${OE_LIB_ROOT}/${pkg}.${TARGET_ARCH}.rpm" \
+    "https://repo.openeuler.org/openEuler-22.03-LTS-SP4/EPOL/main/${TARGET_ARCH}/Packages/${pkg}.${TARGET_ARCH}.rpm"
+done
+(
+  cd "${OE_LIB_ROOT}/extract"
+  bsdtar -xf "../gcc-toolset-12-libstdc++-12.3.1-18.oe2203sp4.${TARGET_ARCH}.rpm"
+  bsdtar -xf "../gcc-toolset-12-libgcc-12.3.1-18.oe2203sp4.${TARGET_ARCH}.rpm"
+)
+OE_LIBDIR="${OE_LIB_ROOT}/extract/opt/openEuler/gcc-toolset-12/root/usr/lib64"
+cp -L "${OE_LIBDIR}/libstdc++.so.6" "${OUT}/libstdc++.so.6"
+cp -L "${OE_LIBDIR}/libgcc_s.so.1" "${OUT}/libgcc_s.so.1"
+
 echo "=== patch rpath to \$ORIGIN ==="
 while IFS= read -r f; do
   if file -b "${f}" | grep -q '^ELF'; then
@@ -164,6 +180,10 @@ for f in "${OUT}/mooncake_conductor" "${OUT}"/*.so*; do
   esac
   maxver="$(objdump -T "${f}" 2>/dev/null | grep -o 'GLIBC_[0-9][0-9.]*' | sort -Vu | tail -n1 || true)"
   printf '%-55s %s\n' "$(basename "${f}")" "${maxver:-none}"
+  if [ -n "${maxver}" ] && [ "$(printf '%s\n' GLIBC_2.34 "${maxver}" | sort -V | tail -n1)" != "GLIBC_2.34" ]; then
+    echo "ERROR: $(basename "${f}") requires ${maxver} > OpenEuler 22.03 SP4 glibc 2.34" >&2
+    exit 1
+  fi
 done
 
 echo "=== smoke run ==="
