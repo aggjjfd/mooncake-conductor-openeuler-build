@@ -33,6 +33,12 @@ name=OpenEuler 22.03 LTS SP4 EPOL main
 baseurl=https://repo.openeuler.org/openEuler-22.03-LTS-SP4/EPOL/main/$basearch/
 enabled=1
 gpgcheck=0
+
+[update]
+name=OpenEuler 22.03 LTS SP4 update
+baseurl=https://repo.openeuler.org/openEuler-22.03-LTS-SP4/update/$basearch/
+enabled=1
+gpgcheck=0
 EOF
 
 dnf clean all
