@@ -108,7 +108,7 @@ kvevent_instance:
     modelname: "qwen2.5"
     lora_name: ""
     tenant_id: default
-    block_size: 16
+    block_size: 128
     dp_rank: 0
     hash_profile:
       strategy: vllm_v1
@@ -123,7 +123,7 @@ kvevent_instance:
     modelname: "qwen2.5"
     lora_name: ""
     tenant_id: default
-    block_size: 16
+    block_size: 128
     dp_rank: 0
     hash_profile:
       strategy: vllm_v1
@@ -134,7 +134,7 @@ kvevent_instance:
 
 关键约束：
 
-- `block_size` 必须等于 vLLM 实际生效的 `--block-size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。
+- `block_size` 必须等于 vLLM 实际生效的 `--block-size`，并同步等于 Mooncake master 的 `kv_events_block_size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。示例中的 `128` 不是通用值：以 vLLM-Ascend DeepSeek-V4-Flash 官方文档为例，默认是 `128`，要启用实验性的 4k 前缀缓存命中支持需改为 `32`；以引擎实际启动参数为准。
 - `python_hash_seed` 必须与 vLLM 进程的 `PYTHONHASHSEED` 一致（推荐两边都用 `"0"` / `PYTHONHASHSEED=0`）；未设置时 vLLM 为 `"vllm-none-hash"`。
 - `algorithm`：新版 vLLM 使用 `sha256_cbor`；仍使用 pickle 哈希的旧版 vLLM 使用 `sha256`。必须与引擎实际实现一致，不能在同一上下文混用。
 - 整数型字段在 YAML 中写不带引号的数字；`python_hash_seed` 必须加引号以保留字符串。
@@ -184,7 +184,7 @@ Environment="PYTHONHASHSEED=0"
 ```bash
 vllm serve <model-path> \
   --host 127.0.0.1 --port 8000 \
-  --block-size 16 \
+  --block-size 128 \
   --enable-prefix-caching \
   --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 ```
@@ -196,7 +196,7 @@ vllm serve <model-path> \
 Environment="PYTHONHASHSEED=0"
 ExecStart=
 ExecStart=/usr/local/bin/vllm serve <model-path> --host 127.0.0.1 --port 8000 \
-  --block-size 16 --enable-prefix-caching \
+  --block-size 128 --enable-prefix-caching \
   --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 Restart=always
 ```
@@ -230,7 +230,7 @@ sudo systemctl restart mooncake-conductor.service
   "kv_events_backend_id": "store-node-1",
   "kv_events_model_name": "qwen2.5",
   "kv_events_lora_name": "",
-  "kv_events_block_size": 16,
+  "kv_events_block_size": 128,
   "kv_events_dp_rank": 0,
   "kv_events_emit_object_key": true,
   "kv_events_emit_legacy_compat": true,
@@ -248,7 +248,7 @@ ExecStart=/usr/local/bin/mooncake_master --config_path=/etc/mooncake/master.json
   --kv_events_bind_endpoint=tcp://127.0.0.1:7557 \
   --kv_events_backend_id=store-node-1 \
   --kv_events_model_name=qwen2.5 \
-  --kv_events_block_size=16 \
+  --kv_events_block_size=128 \
   --kv_events_dp_rank=0 \
   --kv_events_emit_object_key=true
 ```
