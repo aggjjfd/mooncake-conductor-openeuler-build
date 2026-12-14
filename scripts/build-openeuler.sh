@@ -49,7 +49,7 @@ tar -xzf "${WORK}/ylt.tar.gz" -C "${WORK}/ylt-src" --strip-components=1
 cmake -S "${WORK}/ylt-src" -B "${WORK}/ylt-build" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="${PREFIX}"
-cmake --build "${WORK}/ylt-build" --target install -j"${JOBS}"
+cmake --install "${WORK}/ylt-build"
 
 echo "=== install glog ${GLOG_VERSION} ==="
 mkdir -p "${WORK}/glog-src" "${WORK}/glog-build"
