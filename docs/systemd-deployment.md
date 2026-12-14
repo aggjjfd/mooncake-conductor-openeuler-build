@@ -1,6 +1,6 @@
 # Mooncake Conductor systemd 部署说明
 
-适用系统：OpenEuler 22.03 LTS SP4（x86_64 / aarch64，glibc 2.34）。部署形态：`mooncake_conductor` 作为独立 sidecar 进程由 systemd 管理，不链接 Mooncake Store / Transfer Engine，不依赖 Docker。
+适用系统：OpenEuler 22.03 LTS SP4（x86_64 / aarch64，glibc 2.34）。部署形态：单机部署，一台机器上运行启用 Mooncake 的 vLLM-Ascend、`mooncake_master` 和 `mooncake_conductor`，机器之间不互相通信；`mooncake_conductor` 作为独立 sidecar 进程由 systemd 管理，不链接 Mooncake Store / Transfer Engine，不依赖 Docker。
 
 ## 1. 组件与端口
 
@@ -13,7 +13,9 @@ Conductor 只消费推理引擎和 Mooncake Store master 的 ZMQ KV 事件，对
 | vLLM-Ascend 事件 | `vllm serve` | PUB `5557`，ROUTER `5558` | vLLM-Ascend 绑定，Conductor 主动连接 |
 | Mooncake Store 事件 | `mooncake_master` | PUB `7557` | master 绑定，Conductor 主动连接；无 replay |
 
-多实例/DP rank 必须为每个 publisher 分配不重叠的端口；Conductor 配置中的 `endpoint` 必须写 Conductor 能路由到的宿主机地址，不能写 `tcp://0.0.0.0:...`。
+单机形态下所有组件通过回环地址 `127.0.0.1` 通信：publisher 绑定 `tcp://127.0.0.1:<port>`，Conductor 配置中的 `endpoint`、`replay_endpoint`、`engine_http_base_url` 也写 `127.0.0.1:<port>`，不能写 `tcp://0.0.0.0:...`。同机多实例/DP rank 必须为每个 publisher 分配不重叠的端口。
+
+Conductor 当前版本的 HTTP/RPC 服务监听所有网卡，没有 bind-address 配置项；单机不对外互联时，不要对外放行 13333/13334，依赖宿主机防火墙限制外部访问，路由/客户端在本机通过 `127.0.0.1:13333` 访问。
 
 ## 2. 目录布局
 
@@ -142,12 +144,11 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now mooncake-conductor.service
 ```
 
-6. 防火墙按需放行（仅对需要访问 Conductor 的网段）：
+6. 防火墙：单机不对外互联，不对外放行 13333/13334（本机回环访问不受影响）：
 
 ```bash
-sudo firewall-cmd --permanent --add-port=13333/tcp
-# 使用 RPC 时再放行 13334/tcp
-sudo firewall-cmd --reload
+sudo firewall-cmd --list-ports
+# 确认输出中没有 13333/tcp、13334/tcp；不要执行 --add-port 暴露它们
 ```
 
 7. 验证：
@@ -180,10 +181,10 @@ Environment="PYTHONHASHSEED=0"
 
 ```bash
 vllm serve <model-path> \
-  --host 0.0.0.0 --port 8000 \
+  --host 127.0.0.1 --port 8000 \
   --block-size 16 \
   --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://0.0.0.0:5557","replay_endpoint":"tcp://0.0.0.0:5558","topic":"kv-events"}'
+  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 ```
 
 3. 用 `systemctl edit vllm-ascend.service` 修改已有 unit 时，追加 `ExecStart=` 后必须重写完整启动命令（systemd 的规则）：
@@ -192,9 +193,9 @@ vllm serve <model-path> \
 [Service]
 Environment="PYTHONHASHSEED=0"
 ExecStart=
-ExecStart=/usr/local/bin/vllm serve <model-path> --host 0.0.0.0 --port 8000 \
+ExecStart=/usr/local/bin/vllm serve <model-path> --host 127.0.0.1 --port 8000 \
   --block-size 16 --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://0.0.0.0:5557","replay_endpoint":"tcp://0.0.0.0:5558","topic":"kv-events"}'
+  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 Restart=always
 ```
 
@@ -202,8 +203,8 @@ Restart=always
 
 注意事项：
 
-- 每个 vLLM-Ascend 实例（以及每个 DP rank 的 publisher）必须使用唯一的 PUB/ROUTER 端口；上例是 rank 0 的 `5557/5558`。多实例时按块分配，如 rank 1 用 `5567/5568`，并同步写入 Conductor 对应条目。
-- `engine_http_base_url` 填 vLLM-Ascend 的 HTTP 服务 origin（不是 ZMQ 地址），Conductor 启动时用它探测 `/version`；探测失败不会重试，会按兼容版本 `0.29.0` 处理 `cache_salt` 编码。因此先启动 vLLM-Ascend 并确认 `http://<host>:8000/version` 可访问，再启动或重启 Conductor。
+- 每个 vLLM-Ascend 实例（以及每个 DP rank 的 publisher）必须使用唯一的 PUB/ROUTER 端口；上例是 rank 0 的 `5557/5558`。同一台机器上多实例时按块分配，如 rank 1 用 `5567/5568`，并同步写入 Conductor 对应条目。
+- `engine_http_base_url` 填 vLLM-Ascend 的 HTTP 服务 origin（本机为 `http://127.0.0.1:8000`，不是 ZMQ 地址），Conductor 启动时用它探测 `/version`；探测失败不会重试，会按兼容版本 `0.29.0` 处理 `cache_salt` 编码。因此先启动 vLLM-Ascend 并确认 `http://127.0.0.1:8000/version` 可访问，再启动或重启 Conductor。
 - vLLM 0.31.0rc3 及以上对 `cache_salt` 使用 `("cache_salt", salt)` 编码；同一上下文不要混用两端版本，否则会导致查询哈希不一致。
 - 修改后执行：
 
@@ -222,7 +223,7 @@ sudo systemctl restart mooncake-conductor.service
 ```json
 {
   "enable_kv_events": true,
-  "kv_events_bind_endpoint": "tcp://0.0.0.0:7557",
+  "kv_events_bind_endpoint": "tcp://127.0.0.1:7557",
   "kv_events_backend_id": "store-node-1",
   "kv_events_model_name": "qwen2.5",
   "kv_events_lora_name": "",
@@ -241,7 +242,7 @@ sudo systemctl restart mooncake-conductor.service
 ExecStart=
 ExecStart=/usr/local/bin/mooncake_master --config_path=/etc/mooncake/master.json \
   --enable_kv_events=true \
-  --kv_events_bind_endpoint=tcp://0.0.0.0:7557 \
+  --kv_events_bind_endpoint=tcp://127.0.0.1:7557 \
   --kv_events_backend_id=store-node-1 \
   --kv_events_model_name=qwen2.5 \
   --kv_events_block_size=16 \
@@ -281,7 +282,7 @@ ss -lntp | grep -E '13333|13334|5557|5558|7557'
 ls -ld /opt/mooncake-conductor/{deploy,data,backups}
 ```
 
-任何一项不符合（端口被其他服务占用、已有同名 unit 指向其他目录、数据目录不在项目根下）先停止并处理，再执行升级。不要复用其他 Mooncake 实例的 master 端口/RPC 端口或 ZMQ 端口。
+任何一项不符合（端口被其他服务占用、已有同名 unit 指向其他目录、数据目录不在项目根下）先停止并处理，再执行升级。不要复用本机其他 Mooncake 实例的 master 端口/RPC 端口或 ZMQ 端口。
 
 ## 7. 备份、升级与回滚
 
