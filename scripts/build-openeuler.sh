@@ -90,6 +90,7 @@ BUILD="${WORK}/build"
 cmake -S "${WORK}/Mooncake/mooncake-conductor" -B "${BUILD}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="${PREFIX}" \
+  -DCMAKE_CXX_FLAGS="-DMSGPACK_NO_BOOST=1" \
   -DBUILD_UNIT_TESTS=ON \
   -DWITH_CONDUCTOR_C_SHARED=ON
 
