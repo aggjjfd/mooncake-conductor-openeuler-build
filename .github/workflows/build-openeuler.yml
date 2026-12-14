@@ -32,5 +32,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mooncake-conductor-openeuler-22.03-sp4-${{ matrix.arch }}
-          path: dist/*.tar.gz
+          path: dist/*.tar.zst
           if-no-files-found: error

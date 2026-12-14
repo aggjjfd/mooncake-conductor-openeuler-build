@@ -7,6 +7,7 @@ YLT_COMMIT="de066540b0089818045c5434de9dfd2cef921196"
 MSGPACK_VERSION="6.1.1"
 GTEST_VERSION="1.15.2"
 JOBS="$(nproc)"
+PKG_VERSION="${PKG_VERSION:-0.1.0-${MOONCAKE_COMMIT:0:7}}"
 WORK="$(pwd)/work"
 OUT_ROOT="$(pwd)/dist"
 
@@ -16,9 +17,9 @@ cat /etc/os-release | head -4
 echo "building target arch: ${TARGET_ARCH}"
 
 echo "=== apt dependencies ==="
-sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-  build-essential cmake binutils curl ca-certificates git file findutils \
+sudo apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  zstd build-essential cmake binutils curl ca-certificates git file findutils \
   patchelf pkg-config \
   libcurl4-openssl-dev libssl-dev libzmq3-dev libyaml-cpp-dev \
   libjsoncpp-dev libgoogle-glog-dev libgflags-dev
@@ -83,9 +84,9 @@ echo "=== run unit tests ==="
 ctest --test-dir "${BUILD}" --output-on-failure --timeout 300
 
 echo "=== package ==="
-OUT_NAME="mooncake-conductor-openeuler-22.03-sp4-${TARGET_ARCH}"
+OUT_NAME="mooncake-conductor-${PKG_VERSION}-openeuler-22.03-sp4-${TARGET_ARCH}"
 OUT="${OUT_ROOT}/${OUT_NAME}"
-rm -rf "${OUT}" "${OUT_ROOT}/${OUT_NAME}.tar.gz"
+rm -rf "${OUT}" "${OUT_ROOT}/${OUT_NAME}.tar.zst"
 mkdir -p "${OUT}/include" "${OUT}/conf"
 
 cp "${BUILD}/mooncake_conductor" "${OUT}/mooncake_conductor"
@@ -94,6 +95,9 @@ if [ -e "${BUILD}/libmooncake_conductor_client.so" ]; then
 fi
 cp -a "${WORK}/Mooncake/mooncake-conductor/include/conductor" "${OUT}/include/"
 cp -a "${WORK}/Mooncake/mooncake-conductor/conf/." "${OUT}/conf/"
+cp packaging/mooncake-conductor.service "${OUT}/"
+cp packaging/conductor.env.example "${OUT}/"
+cp docs/systemd-deployment.md "${OUT}/部署说明-${PKG_VERSION}.md"
 
 declare -A copied=()
 is_system_lib() {
@@ -178,5 +182,5 @@ if ! grep -q "Manager is running" /tmp/smoke.log; then
 fi
 
 echo "=== archive ==="
-tar -C "${OUT_ROOT}" -czf "${OUT_ROOT}/${OUT_NAME}.tar.gz" "${OUT_NAME}"
-ls -lh "${OUT_ROOT}/${OUT_NAME}.tar.gz"
+tar -C "${OUT_ROOT}" -cf - "${OUT_NAME}" | zstd -T0 -o "${OUT_ROOT}/${OUT_NAME}.tar.zst"
+ls -lh "${OUT_ROOT}/${OUT_NAME}.tar.zst"
