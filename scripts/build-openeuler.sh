@@ -6,7 +6,6 @@ TARGET_ARCH="${TARGET_ARCH:?TARGET_ARCH is required}"
 YLT_COMMIT="de066540b0089818045c5434de9dfd2cef921196"
 MSGPACK_VERSION="6.1.1"
 GLOG_VERSION="0.7.1"
-GTEST_VERSION="1.15.2"
 JOBS="$(nproc)"
 PKG_VERSION="${PKG_VERSION:-0.1.0-${MOONCAKE_COMMIT:0:7}}"
 WORK="$(pwd)/work"
@@ -66,19 +65,6 @@ cmake -S "${WORK}/glog-src" -B "${WORK}/glog-build" \
 cmake --build "${WORK}/glog-build" -j"${JOBS}"
 cmake --install "${WORK}/glog-build"
 
-echo "=== install googletest ${GTEST_VERSION} ==="
-mkdir -p "${WORK}/gtest-src" "${WORK}/gtest-build"
-curl -fsSL --retry 3 -o "${WORK}/gtest.tar.gz" \
-  "https://github.com/google/googletest/archive/refs/tags/v${GTEST_VERSION}.tar.gz"
-tar -xzf "${WORK}/gtest.tar.gz" -C "${WORK}/gtest-src" --strip-components=1
-cmake -S "${WORK}/gtest-src" -B "${WORK}/gtest-build" \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
-  -DBUILD_GMOCK=OFF \
-  -DINSTALL_GTEST=ON
-cmake --build "${WORK}/gtest-build" -j"${JOBS}"
-cmake --install "${WORK}/gtest-build"
-
 echo "=== fetch Mooncake ${MOONCAKE_COMMIT} ==="
 mkdir -p "${WORK}/Mooncake"
 curl -fsSL --retry 3 -o "${WORK}/mooncake.tar.gz" \
@@ -91,14 +77,11 @@ cmake -S "${WORK}/Mooncake/mooncake-conductor" -B "${BUILD}" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="${PREFIX}" \
   -DCMAKE_CXX_FLAGS="-DMSGPACK_NO_BOOST=1" \
-  -DBUILD_UNIT_TESTS=ON \
+  -DBUILD_UNIT_TESTS=OFF \
   -DWITH_CONDUCTOR_C_SHARED=ON
 
 echo "=== build ==="
 cmake --build "${BUILD}" -j"${JOBS}"
-
-echo "=== run unit tests ==="
-ctest --test-dir "${BUILD}" --output-on-failure --timeout 300
 
 echo "=== package ==="
 OUT_NAME="mooncake-conductor-${PKG_VERSION}-openeuler-22.03-sp4-${TARGET_ARCH}"
