@@ -1,0 +1,161 @@
+# 本机单节点模板：vLLM-Ascend 0.30.0 --data-parallel-size 8 + Mooncake Store master。
+# 复制为同目录的 conductor_config.yaml 后，只需按实际部署修改：
+#   - modelname / block_size / engine_http_base_url / 端口（若引擎启动参数不同）
+#   - Mooncake master 条目中的 endpoint、modelname、block_size
+# vLLM 0.30.0 会按 dp_rank 偏移 --kv-events-config 的端口：
+#   endpoint 基准 5557 -> 5557..5564；replay_endpoint 基准 5565 -> 5565..5572。
+http_server_port: 13333
+# 不使用 RPC 客户端时设为 0
+rpc_server_port: 13334
+max_blocks_per_context: 200000
+
+kvevent_instance:
+  vllm-dp0:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 0
+    endpoint: "tcp://127.0.0.1:5557"
+    replay_endpoint: "tcp://127.0.0.1:5565"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp1:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 1
+    endpoint: "tcp://127.0.0.1:5558"
+    replay_endpoint: "tcp://127.0.0.1:5566"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp2:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 2
+    endpoint: "tcp://127.0.0.1:5559"
+    replay_endpoint: "tcp://127.0.0.1:5567"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp3:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 3
+    endpoint: "tcp://127.0.0.1:5560"
+    replay_endpoint: "tcp://127.0.0.1:5568"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp4:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 4
+    endpoint: "tcp://127.0.0.1:5561"
+    replay_endpoint: "tcp://127.0.0.1:5569"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp5:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 5
+    endpoint: "tcp://127.0.0.1:5562"
+    replay_endpoint: "tcp://127.0.0.1:5570"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp6:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 6
+    endpoint: "tcp://127.0.0.1:5563"
+    replay_endpoint: "tcp://127.0.0.1:5571"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp7:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 7
+    endpoint: "tcp://127.0.0.1:5564"
+    replay_endpoint: "tcp://127.0.0.1:5572"
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  mooncake-master:
+    type: Mooncake
+    endpoint: "tcp://127.0.0.1:7557"
+    modelname: "deepseek-v4-flash"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    dp_rank: 0
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be

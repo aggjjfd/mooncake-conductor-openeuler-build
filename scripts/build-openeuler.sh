@@ -111,7 +111,7 @@ if [ -e "${BUILD}/libmooncake_conductor_client.so" ]; then
   cp -a "${BUILD}"/libmooncake_conductor_client.so* "${OUT}/"
 fi
 cp -a "${WORK}/Mooncake/mooncake-conductor/include/conductor" "${OUT}/include/"
-cp -a "${WORK}/Mooncake/mooncake-conductor/conf/." "${OUT}/conf/"
+cp -a packaging/conf/. "${OUT}/conf/"
 cp packaging/mooncake-conductor.service "${OUT}/"
 cp packaging/conductor.env.example "${OUT}/"
 cp docs/systemd-deployment.md "${OUT}/部署说明-${PKG_VERSION}.md"

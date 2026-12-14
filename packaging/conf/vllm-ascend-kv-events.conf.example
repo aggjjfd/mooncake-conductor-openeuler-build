@@ -1,0 +1,10 @@
+# 复制到 /etc/systemd/system/vllm-ascend.service.d/20-kv-events.conf
+# 追加 ExecStart= 表示清空原启动命令，下面的 ExecStart 必须写成你原有的完整启动命令，
+# 并把 <MODEL_PATH> 等占位符替换为实际值；若原 unit 用包装脚本，改包装脚本里的参数即可。
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/vllm serve <MODEL_PATH> --host 127.0.0.1 --port 8000 \
+  --data-parallel-size 8 \
+  --block-size 32 --enable-prefix-caching \
+  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5565","topic":"kv-events"}'
+Restart=always

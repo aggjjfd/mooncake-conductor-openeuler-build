@@ -33,7 +33,8 @@ Conductor 当前版本的 HTTP/RPC 服务监听所有网卡，没有 bind-addres
 │   ├── *.so*                                       # 同目录随包运行时库，RPATH=$ORIGIN
 │   ├── include/conductor/...
 │   ├── conf/conductor_config.example.yaml
-│   ├── conf/conductor_config.example.jsonc
+│   ├── conf/vllm-ascend-kv-events.conf.example
+│   ├── conf/mooncake_master_kv_events.example.json
 │   ├── conductor.env.example
 │   ├── mooncake-conductor.service
 │   └── 部署说明-<version>.md
@@ -75,194 +76,20 @@ sudo install -m 0644 deploy/mooncake-conductor.service \
   /etc/systemd/system/mooncake-conductor.service
 ```
 
-4. 生成配置：复制模板后填写。systemd 的 `ExecStart` 等指令会对 `$VAR` 做展开，写在指令行内的字面 `$` 要写成 `$$`；本文件由 `EnvironmentFile=` 原样注入，本应用当前没有含 `$` 的配置项：
+4. 生成配置：发布包已提供可直接复制的示例文件，不需要手工抄写：
 
 ```bash
 cd /opt/mooncake-conductor/deploy
 cp conductor.env.example conductor.env
 cp conf/conductor_config.example.yaml conf/conductor_config.yaml
-# 编辑 conductor.env 与 conf/conductor_config.yaml
 ```
 
-`conductor.env` 示例：
-
-```dotenv
-# 由 systemd EnvironmentFile 原样注入；ExecStart 指令行内联值中的字面 $ 需写成 $$
-CONDUCTOR_CONFIG_PATH=/opt/mooncake-conductor/deploy/conf/conductor_config.yaml
-CONDUCTOR_LOG_LEVEL=info
-```
-
-`conf/conductor_config.yaml` 示例（同机 vLLM-Ascend `--data-parallel-size 8` 与 Mooncake Store master 写入同一上下文）：
-
-```yaml
-http_server_port: 13333
-# 不使用 RPC 客户端时设为 0，可少开一个端口
-rpc_server_port: 13334
-max_blocks_per_context: 200000
-
-kvevent_instance:
-  vllm-dp0:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 0
-    endpoint: "tcp://127.0.0.1:5557"
-    replay_endpoint: "tcp://127.0.0.1:5565"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp1:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 1
-    endpoint: "tcp://127.0.0.1:5558"
-    replay_endpoint: "tcp://127.0.0.1:5566"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp2:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 2
-    endpoint: "tcp://127.0.0.1:5559"
-    replay_endpoint: "tcp://127.0.0.1:5567"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp3:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 3
-    endpoint: "tcp://127.0.0.1:5560"
-    replay_endpoint: "tcp://127.0.0.1:5568"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp4:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 4
-    endpoint: "tcp://127.0.0.1:5561"
-    replay_endpoint: "tcp://127.0.0.1:5569"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp5:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 5
-    endpoint: "tcp://127.0.0.1:5562"
-    replay_endpoint: "tcp://127.0.0.1:5570"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp6:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 6
-    endpoint: "tcp://127.0.0.1:5563"
-    replay_endpoint: "tcp://127.0.0.1:5571"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  vllm-dp7:
-    type: vLLM
-    instance_id: "vllm-0"
-    dp_rank: 7
-    endpoint: "tcp://127.0.0.1:5564"
-    replay_endpoint: "tcp://127.0.0.1:5572"
-    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
-    engine_http_base_url: "http://127.0.0.1:8000"
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
-
-  mooncake-master:
-    type: Mooncake
-    endpoint: "tcp://127.0.0.1:7557"
-    # Mooncake 条目不要写 engine_http_base_url
-    modelname: "qwen2.5"
-    lora_name: ""
-    tenant_id: default
-    block_size: 32
-    dp_rank: 0
-    hash_profile:
-      strategy: vllm_v1
-      algorithm: sha256
-      python_hash_seed: "vllm-none-hash"
-      index_projection: low64_be
+- `conductor.env` 已写好 `CONDUCTOR_CONFIG_PATH=/opt/mooncake-conductor/deploy/conf/conductor_config.yaml` 和 `CONDUCTOR_LOG_LEVEL=info`，一般无需修改。
+- `conf/conductor_config.example.yaml` 已包含单机 DP=8 的 8 个条目 `vllm-dp0` ~ `vllm-dp7`（共享 `instance_id: "vllm-0"`、`engine_http_base_url: "http://127.0.0.1:8000"`，PUB 端口 5557..5564、replay 端口 5565..5572）以及 `mooncake-master` 条目（`tcp://127.0.0.1:7557`）。部署时按实际值修改其中的 `modelname`、`block_size`、`engine_http_base_url` 和端口即可。
 
 关键约束：
 
-- `block_size` 必须等于 vLLM 实际生效的 `--block-size`，并同步等于 Mooncake master 的 `kv_events_block_size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。示例中的 `32` 不是通用值：vLLM-Ascend 0.30.0 的 DeepSeek-V4-Flash 文档说明块大小默认是 `128`，启用实验性 4k 前缀缓存命中支持时改为 `32`（开启 prefix caching 的单机示例也使用 `32`）；以引擎实际启动参数为准。`16` 不是该模型的推荐值。
+- `block_size` 必须等于 vLLM 实际生效的 `--block-size`，并同步等于 Mooncake master 的 `kv_events_block_size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。示例文件中的 `32` 不是通用值：vLLM-Ascend 0.30.0 的 DeepSeek-V4-Flash 文档说明块大小默认是 `128`，启用实验性 4k 前缀缓存命中支持时改为 `32`（开启 prefix caching 的单机示例也使用 `32`）；以引擎实际启动参数为准。`16` 不是该模型的推荐值。
 - `python_hash_seed` 必须与 vLLM 进程实际的 `PYTHONHASHSEED` 一致。vLLM 0.30.0 在默认 `sha256` 算法且未设置 `PYTHONHASHSEED` 时，种子固定为 `"vllm-none-hash"`，所以推荐保持不设置 `PYTHONHASHSEED`、Conductor 写 `"vllm-none-hash"`；若现有 unit 已显式设置，则 Conductor 填对应的十进制字符串。不要使用 `xxhash` / `xxhash_cbor`：Conductor 不支持，且未设置种子时它们是每进程随机种子。
 - `algorithm`：当前固定的 vLLM / vLLM-Ascend 0.30.0 默认是 `sha256`（pickle）；只有在引擎启动参数显式加了 `--prefix-caching-hash-algo sha256_cbor` 时才改为 `sha256_cbor`。必须与引擎实际启动参数一致，不能在同一上下文混用。
 - 整数型字段在 YAML 中写不带引号的数字；`python_hash_seed` 必须加引号以保留字符串。
@@ -296,85 +123,32 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:13333/services
 
 vLLM-Ascend 与 vLLM 使用同一套 `--kv-events-config` 开关，Conductor 侧类型仍写 `type: vLLM`。
 
-在 vLLM-Ascend 的 systemd unit（或它引用的 EnvironmentFile）中：
-
-1. 哈希种子：vLLM 0.30.0 默认 `sha256` 且未设置 `PYTHONHASHSEED` 时，种子固定为 `"vllm-none-hash"`，无需额外设置；如果现有 unit 已设置 `PYTHONHASHSEED`，所有共享同一上下文的引擎必须相同，并同步写入 Conductor 的 `python_hash_seed`。
-
-2. 启动参数加入 KV 事件发布、前缀缓存和显式 block size，例如：
+发布包已提供 systemd drop-in 示例 `conf/vllm-ascend-kv-events.conf.example`。复制到 `/etc/systemd/system/vllm-ascend.service.d/20-kv-events.conf` 后，把其中的 `ExecStart=` 补写成你原有的完整启动命令（替换 `/usr/local/bin/vllm`、`<MODEL_PATH>` 等占位符）；如果原 unit 用包装脚本启动，把示例里的参数加到包装脚本中，不要覆盖原命令。
 
 ```bash
-vllm serve <model-path> \
-  --host 127.0.0.1 --port 8000 \
-  --data-parallel-size 8 \
-  --block-size 32 \
-  --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5565","topic":"kv-events"}'
+sudo install -d /etc/systemd/system/vllm-ascend.service.d
+sudo cp conf/vllm-ascend-kv-events.conf.example \
+  /etc/systemd/system/vllm-ascend.service.d/20-kv-events.conf
+# 编辑该文件，补全实际 ExecStart 命令
+sudo systemctl daemon-reload
+sudo systemctl restart vllm-ascend.service
 ```
 
-3. 用 `systemctl edit vllm-ascend.service` 修改已有 unit 时，追加 `ExecStart=` 后必须重写完整启动命令（systemd 的规则）：
+启动参数和配置的关键点：
 
-```ini
-[Service]
-ExecStart=
-ExecStart=/usr/local/bin/vllm serve <model-path> --host 127.0.0.1 --port 8000 \
-  --data-parallel-size 8 \
-  --block-size 32 --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5565","topic":"kv-events"}'
-Restart=always
-```
-
-若原 unit 通过包装脚本启动，把上述环境变量和参数加进包装脚本，避免覆盖原命令。
-
-注意事项：
-
-- `--data-parallel-size 8` 时，vLLM 自己按 `dp_rank` 偏移端口：配置 `endpoint: "tcp://127.0.0.1:5557"` 会让 rank 0..7 分别监听 5557..5564；配置 `replay_endpoint: "tcp://127.0.0.1:5565"` 会让 rank 0..7 分别监听 5565..5572。Conductor 的 8 个条目必须逐个写偏移后的实际端口（见第 3 节配置示例），`dp_rank` 与之一一对应。若同机还有第二个 vLLM-Ascend 实例，为它另外分配两段不冲突的 8 端口区间。
+- 示例中保留并显式写有 `--data-parallel-size 8`、`--block-size 32`、`--enable-prefix-caching` 和 `--kv-events-config '{...}'`；`--block-size` 必须与 `conductor_config.yaml` 和 master 的 `kv_events_block_size` 一致，`--prefix-caching-hash-algo` 若使用默认 `sha256` 则不用写，若改了才同步改 Conductor 的 `algorithm`。
+- `--data-parallel-size 8` 时，vLLM 自己按 `dp_rank` 偏移端口：配置 `endpoint: "tcp://127.0.0.1:5557"` 会让 rank 0..7 分别监听 5557..5564；配置 `replay_endpoint: "tcp://127.0.0.1:5565"` 会让 rank 0..7 分别监听 5565..5572。Conductor 的 8 个条目必须逐个写偏移后的实际端口，`dp_rank` 与之一一对应。不要把 replay 基准写成 5558，否则会与 PUB 端口段重叠；同机有第二个 vLLM-Ascend 实例时另分配两段不冲突的 8 端口区间。
+- 哈希种子：vLLM 0.30.0 默认 `sha256` 且未设置 `PYTHONHASHSEED` 时种子固定为 `"vllm-none-hash"`，无需额外设置；如果现有 unit 已设置 `PYTHONHASHSEED`，所有共享同一上下文的引擎必须相同，并同步写入 Conductor 的 `python_hash_seed`。
 - DP=8 的 8 个 `vllm-dp*` 条目使用同一个 `instance_id: "vllm-0"`，差异只在 `dp_rank`、`endpoint`、`replay_endpoint`；这样查询结果按一个实例聚合，同时保留每个 rank 的 `dp` 命中明细。条目键名必须唯一。单个 `vllm serve --data-parallel-size 8` 只有一个 HTTP 端口，8 个条目的 `engine_http_base_url` 都填同一个 origin。
 - `engine_http_base_url` 填 vLLM-Ascend 的 HTTP 服务 origin（本机为 `http://127.0.0.1:8000`，不是 ZMQ 地址），Conductor 启动时用它探测 `/version`；探测失败不会重试，会按兼容版本 `0.29.0` 处理 `cache_salt` 编码。因此先启动 vLLM-Ascend 并确认 `http://127.0.0.1:8000/version` 可访问，再启动或重启 Conductor。
 - 固定的 vLLM / vLLM-Ascend 0.30.0 低于 0.31.0rc3，`cache_salt` 使用旧编码；Conductor 启动时通过 `http://127.0.0.1:8000/version` 探测到 0.30.0 后自动按对应编码处理。不要把 0.31.0rc3 及以上引擎混入同一上下文。
 - vLLM-Ascend 进程重启后事件序号从新进程重新开始；若 Conductor 没有随之重启，新序号可能小于 Conductor 已记录的序号而被忽略。重启 vLLM-Ascend 后同步重启 `mooncake-conductor.service` 重新订阅，索引从之后的新事件重新累积。
-- 修改后执行：
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl restart vllm-ascend.service
-sudo systemctl restart mooncake-conductor.service
-```
 
 ## 5. 调整 Mooncake Store master 启动配置
 
 前提：master 必须用 `-DENABLE_KV_EVENTS=ON` 编译，并且包含完整 KV 事件发布实现（提交 `7e8ca11d [Store] Complete KV event publication (#3818)` 及之后）。`v0.3.13.post1` 早于该提交，不要直接与主线 Conductor 配套使用。
 
-方式 A：在现有 `master.json` 中开启（与 master 其他配置合并）：
-
-```json
-{
-  "enable_kv_events": true,
-  "kv_events_bind_endpoint": "tcp://127.0.0.1:7557",
-  "kv_events_backend_id": "store-node-1",
-  "kv_events_model_name": "qwen2.5",
-  "kv_events_lora_name": "",
-  "kv_events_block_size": 32,
-  "kv_events_dp_rank": 0,
-  "kv_events_emit_object_key": true,
-  "kv_events_emit_legacy_compat": true,
-  "kv_events_queue_capacity": 65536
-}
-```
-
-方式 B：在 systemd unit 的启动命令追加 gflags（`systemctl edit` 同样需要重写 `ExecStart=`）：
-
-```ini
-[Service]
-ExecStart=
-ExecStart=/usr/local/bin/mooncake_master --config_path=/etc/mooncake/master.json \
-  --enable_kv_events=true \
-  --kv_events_bind_endpoint=tcp://127.0.0.1:7557 \
-  --kv_events_backend_id=store-node-1 \
-  --kv_events_model_name=qwen2.5 \
-  --kv_events_block_size=32 \
-  --kv_events_dp_rank=0 \
-  --kv_events_emit_object_key=true
-```
+发布包已提供要合并的配置片段 `conf/mooncake_master_kv_events.example.json`。把对应字段合并进现有 `master.json`（或按相同内容把这些键作为 gflags 追加到启动命令）即可；除非现有部署本来就是单文件配置，否则不要用该片段覆盖整个 master 配置。片段中的 `kv_events_bind_endpoint`、`kv_events_model_name`、`kv_events_block_size`、`kv_events_backend_id` 与 `conductor_config.example.yaml` 对应，按实际值修改。
 
 注意：
 
@@ -387,9 +161,10 @@ ExecStart=/usr/local/bin/mooncake_master --config_path=/etc/mooncake/master.json
 sudo systemctl restart mooncake-conductor.service
 ```
 
-- 检查 master 事件发布状态（管理端口为 `--metrics_port`，默认 `9003`）：
+- 修改 master 配置后重启 master，再检查事件发布状态（管理端口为 `--metrics_port`，默认 `9003`）：
 
 ```bash
+sudo systemctl restart mooncake-master.service
 curl -fsS http://127.0.0.1:9003/kv_events/status
 ```
 

@@ -1,0 +1,12 @@
+{
+  "enable_kv_events": true,
+  "kv_events_bind_endpoint": "tcp://127.0.0.1:7557",
+  "kv_events_backend_id": "store-node-1",
+  "kv_events_model_name": "deepseek-v4-flash",
+  "kv_events_lora_name": "",
+  "kv_events_block_size": 32,
+  "kv_events_dp_rank": 0,
+  "kv_events_emit_object_key": true,
+  "kv_events_emit_legacy_compat": true,
+  "kv_events_queue_capacity": 65536
+}
