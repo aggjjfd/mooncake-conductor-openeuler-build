@@ -1,6 +1,6 @@
 # Mooncake Conductor systemd 部署说明
 
-适用系统：OpenEuler 22.03 LTS SP4（x86_64 / aarch64，glibc 2.34）。部署形态：单机部署，一台机器上运行启用 Mooncake 的 vLLM-Ascend、`mooncake_master` 和 `mooncake_conductor`，机器之间不互相通信；`mooncake_conductor` 作为独立 sidecar 进程由 systemd 管理，不链接 Mooncake Store / Transfer Engine，不依赖 Docker。
+适用系统：OpenEuler 22.03 LTS SP4（x86_64 / aarch64，glibc 2.34）。引擎版本固定为 vLLM 0.30.0 / vLLM-Ascend 0.30.0。部署形态：单机部署，一台机器上运行启用 Mooncake 的 vLLM-Ascend、`mooncake_master` 和 `mooncake_conductor`，机器之间不互相通信；`mooncake_conductor` 作为独立 sidecar 进程由 systemd 管理，不链接 Mooncake Store / Transfer Engine，不依赖 Docker。
 
 ## 1. 组件与端口
 
@@ -108,12 +108,12 @@ kvevent_instance:
     modelname: "qwen2.5"
     lora_name: ""
     tenant_id: default
-    block_size: 128
+    block_size: 32
     dp_rank: 0
     hash_profile:
       strategy: vllm_v1
       algorithm: sha256
-      python_hash_seed: "0"
+      python_hash_seed: "vllm-none-hash"
       index_projection: low64_be
 
   mooncake-master:
@@ -123,19 +123,19 @@ kvevent_instance:
     modelname: "qwen2.5"
     lora_name: ""
     tenant_id: default
-    block_size: 128
+    block_size: 32
     dp_rank: 0
     hash_profile:
       strategy: vllm_v1
       algorithm: sha256
-      python_hash_seed: "0"
+      python_hash_seed: "vllm-none-hash"
       index_projection: low64_be
 ```
 
 关键约束：
 
-- `block_size` 必须等于 vLLM 实际生效的 `--block-size`，并同步等于 Mooncake master 的 `kv_events_block_size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。示例中的 `128` 不是通用值：以 vLLM-Ascend DeepSeek-V4-Flash 官方文档为例，默认是 `128`，要启用实验性的 4k 前缀缓存命中支持需改为 `32`；以引擎实际启动参数为准。
-- `python_hash_seed` 必须与 vLLM 进程的 `PYTHONHASHSEED` 一致（推荐两边都用 `"0"` / `PYTHONHASHSEED=0`）；未设置时 vLLM 为 `"vllm-none-hash"`。
+- `block_size` 必须等于 vLLM 实际生效的 `--block-size`，并同步等于 Mooncake master 的 `kv_events_block_size`；`modelname`、`lora_name`、`tenant_id`、`block_size`、`hash_profile` 相同的条目属于同一上下文，必须完全一致。示例中的 `32` 不是通用值：vLLM-Ascend 0.30.0 的 DeepSeek-V4-Flash 文档说明块大小默认是 `128`，启用实验性 4k 前缀缓存命中支持时改为 `32`（开启 prefix caching 的单机示例也使用 `32`）；以引擎实际启动参数为准。`16` 不是该模型的推荐值。
+- `python_hash_seed` 必须与 vLLM 进程实际的 `PYTHONHASHSEED` 一致。vLLM 0.30.0 在默认 `sha256` 算法且未设置 `PYTHONHASHSEED` 时，种子固定为 `"vllm-none-hash"`，所以推荐保持不设置 `PYTHONHASHSEED`、Conductor 写 `"vllm-none-hash"`；若现有 unit 已显式设置，则 Conductor 填对应的十进制字符串。不要使用 `xxhash` / `xxhash_cbor`：Conductor 不支持，且未设置种子时它们是每进程随机种子。
 - `algorithm`：当前固定的 vLLM / vLLM-Ascend 0.30.0 默认是 `sha256`（pickle）；只有在引擎启动参数显式加了 `--prefix-caching-hash-algo sha256_cbor` 时才改为 `sha256_cbor`。必须与引擎实际启动参数一致，不能在同一上下文混用。
 - 整数型字段在 YAML 中写不带引号的数字；`python_hash_seed` 必须加引号以保留字符串。
 
@@ -170,21 +170,14 @@ vLLM-Ascend 与 vLLM 使用同一套 `--kv-events-config` 开关，Conductor 侧
 
 在 vLLM-Ascend 的 systemd unit（或它引用的 EnvironmentFile）中：
 
-1. 固定哈希种子（所有共享同一上下文的引擎必须相同）：
-
-```ini
-[Service]
-Environment="PYTHONHASHSEED=0"
-```
-
-若原 unit 已有 `EnvironmentFile=`，直接在文件中追加 `PYTHONHASHSEED=0`。
+1. 哈希种子：vLLM 0.30.0 默认 `sha256` 且未设置 `PYTHONHASHSEED` 时，种子固定为 `"vllm-none-hash"`，无需额外设置；如果现有 unit 已设置 `PYTHONHASHSEED`，所有共享同一上下文的引擎必须相同，并同步写入 Conductor 的 `python_hash_seed`。
 
 2. 启动参数加入 KV 事件发布、前缀缓存和显式 block size，例如：
 
 ```bash
 vllm serve <model-path> \
   --host 127.0.0.1 --port 8000 \
-  --block-size 128 \
+  --block-size 32 \
   --enable-prefix-caching \
   --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 ```
@@ -193,10 +186,9 @@ vllm serve <model-path> \
 
 ```ini
 [Service]
-Environment="PYTHONHASHSEED=0"
 ExecStart=
 ExecStart=/usr/local/bin/vllm serve <model-path> --host 127.0.0.1 --port 8000 \
-  --block-size 128 --enable-prefix-caching \
+  --block-size 32 --enable-prefix-caching \
   --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
 Restart=always
 ```
@@ -230,7 +222,7 @@ sudo systemctl restart mooncake-conductor.service
   "kv_events_backend_id": "store-node-1",
   "kv_events_model_name": "qwen2.5",
   "kv_events_lora_name": "",
-  "kv_events_block_size": 128,
+  "kv_events_block_size": 32,
   "kv_events_dp_rank": 0,
   "kv_events_emit_object_key": true,
   "kv_events_emit_legacy_compat": true,
@@ -248,7 +240,7 @@ ExecStart=/usr/local/bin/mooncake_master --config_path=/etc/mooncake/master.json
   --kv_events_bind_endpoint=tcp://127.0.0.1:7557 \
   --kv_events_backend_id=store-node-1 \
   --kv_events_model_name=qwen2.5 \
-  --kv_events_block_size=128 \
+  --kv_events_block_size=32 \
   --kv_events_dp_rank=0 \
   --kv_events_emit_object_key=true
 ```
