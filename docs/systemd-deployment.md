@@ -17,6 +17,8 @@ Conductor 只消费推理引擎和 Mooncake Store master 的 ZMQ KV 事件，对
 
 Conductor 当前版本的 HTTP/RPC 服务监听所有网卡，没有 bind-address 配置项；单机不对外互联时，不要对外放行 13333/13334，依赖宿主机防火墙限制外部访问，路由/客户端在本机通过 `127.0.0.1:13333` 访问。
 
+生命周期上三者相互独立：systemd unit 不 `Requires`/`BindsTo` vLLM-Ascend 或 Mooncake Store；重启或停止任意一方不会停掉其他进程，也不会阻断推理或存储请求。影响只在 Conductor 侧：其索引保存在内存中，重启后按后续 KV 事件重建；publisher 重启后需要重启 Conductor 才能干净地重新订阅。启动顺序上先起 vLLM-Ascend，再起 Conductor，确保启动时的 `/version` 探测成功。
+
 ## 2. 目录布局
 
 包名与版本号示例中用 `<version>` 表示。项目根目录名固定包含应用名，与同机其他项目隔离；下文命令以 `/opt/mooncake-conductor` 为例，换部署根时同步修改 unit 中的绝对路径：
@@ -206,6 +208,7 @@ Restart=always
 - 每个 vLLM-Ascend 实例（以及每个 DP rank 的 publisher）必须使用唯一的 PUB/ROUTER 端口；上例是 rank 0 的 `5557/5558`。同一台机器上多实例时按块分配，如 rank 1 用 `5567/5568`，并同步写入 Conductor 对应条目。
 - `engine_http_base_url` 填 vLLM-Ascend 的 HTTP 服务 origin（本机为 `http://127.0.0.1:8000`，不是 ZMQ 地址），Conductor 启动时用它探测 `/version`；探测失败不会重试，会按兼容版本 `0.29.0` 处理 `cache_salt` 编码。因此先启动 vLLM-Ascend 并确认 `http://127.0.0.1:8000/version` 可访问，再启动或重启 Conductor。
 - vLLM 0.31.0rc3 及以上对 `cache_salt` 使用 `("cache_salt", salt)` 编码；同一上下文不要混用两端版本，否则会导致查询哈希不一致。
+- vLLM-Ascend 进程重启后事件序号从新进程重新开始；若 Conductor 没有随之重启，新序号可能小于 Conductor 已记录的序号而被忽略。重启 vLLM-Ascend 后同步重启 `mooncake-conductor.service` 重新订阅，索引从之后的新事件重新累积。
 - 修改后执行：
 
 ```bash
