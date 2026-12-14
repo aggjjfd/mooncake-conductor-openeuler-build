@@ -10,10 +10,12 @@ Conductor 只消费推理引擎和 Mooncake Store master 的 ZMQ KV 事件，对
 | --- | --- | --- | --- |
 | Conductor HTTP | `mooncake_conductor` | `13333/tcp` | 路由/网关查询、注册；仅 HTTP，不支持 TLS |
 | Conductor RPC | `mooncake_conductor` | `13334/tcp` | C++/Python/Rust 客户端；不用可设 `rpc_server_port: 0` |
-| vLLM-Ascend 事件 | `vllm serve` | PUB `5557`，ROUTER `5558` | vLLM-Ascend 绑定，Conductor 主动连接 |
+| vLLM-Ascend 事件 | `vllm serve` | PUB `5557+dp_rank`（8 卡为 5557..5564），ROUTER `5565+dp_rank`（5565..5572） | vLLM-Ascend 绑定，Conductor 主动连接 |
 | Mooncake Store 事件 | `mooncake_master` | PUB `7557` | master 绑定，Conductor 主动连接；无 replay |
 
-单机形态下所有组件通过回环地址 `127.0.0.1` 通信：publisher 绑定 `tcp://127.0.0.1:<port>`，Conductor 配置中的 `endpoint`、`replay_endpoint`、`engine_http_base_url` 也写 `127.0.0.1:<port>`，不能写 `tcp://0.0.0.0:...`。同机多实例/DP rank 必须为每个 publisher 分配不重叠的端口。
+单机形态下所有组件通过回环地址 `127.0.0.1` 通信：publisher 绑定 `tcp://127.0.0.1:<port>`，Conductor 配置中的 `endpoint`、`replay_endpoint`、`engine_http_base_url` 也写 `127.0.0.1:<port>`，不能写 `tcp://0.0.0.0:...`。
+
+vLLM 0.30.0 的 ZMQ publisher 会按 `data_parallel_rank` 自动把 `--kv-events-config` 里的端口偏移：实际端口 = 配置基准端口 + dp_rank。本机以 `--data-parallel-size 8` 单节点启动时，PUB 与 ROUTER 必须各留至少 8 个连续端口，且两段不能重叠：例如 `endpoint` 基准 `tcp://127.0.0.1:5557` → rank 0..7 用 5557..5564，`replay_endpoint` 基准 `tcp://127.0.0.1:5565` → rank 0..7 用 5565..5572。不要把 replay 基准写成 5558，否则 rank 1 的 replay 端口会和 rank 0 的 replay 重叠、rank 7 会撞到 PUB 端口。
 
 Conductor 当前版本的 HTTP/RPC 服务监听所有网卡，没有 bind-address 配置项；单机不对外互联时，不要对外放行 13333/13334，依赖宿主机防火墙限制外部访问，路由/客户端在本机通过 `127.0.0.1:13333` 访问。
 
@@ -90,7 +92,7 @@ CONDUCTOR_CONFIG_PATH=/opt/mooncake-conductor/deploy/conf/conductor_config.yaml
 CONDUCTOR_LOG_LEVEL=info
 ```
 
-`conf/conductor_config.yaml` 示例（同机 vLLM-Ascend 与 Mooncake Store master 写入同一上下文）：
+`conf/conductor_config.yaml` 示例（同机 vLLM-Ascend `--data-parallel-size 8` 与 Mooncake Store master 写入同一上下文）：
 
 ```yaml
 http_server_port: 13333
@@ -99,17 +101,144 @@ rpc_server_port: 13334
 max_blocks_per_context: 200000
 
 kvevent_instance:
-  vllm-0:
+  vllm-dp0:
     type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 0
     endpoint: "tcp://127.0.0.1:5557"
-    replay_endpoint: "tcp://127.0.0.1:5558"
-    # 引擎 HTTP origin，必须能访问到；Conductor 启动时请求 /version
+    replay_endpoint: "tcp://127.0.0.1:5565"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
     engine_http_base_url: "http://127.0.0.1:8000"
     modelname: "qwen2.5"
     lora_name: ""
     tenant_id: default
     block_size: 32
-    dp_rank: 0
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp1:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 1
+    endpoint: "tcp://127.0.0.1:5558"
+    replay_endpoint: "tcp://127.0.0.1:5566"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp2:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 2
+    endpoint: "tcp://127.0.0.1:5559"
+    replay_endpoint: "tcp://127.0.0.1:5567"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp3:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 3
+    endpoint: "tcp://127.0.0.1:5560"
+    replay_endpoint: "tcp://127.0.0.1:5568"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp4:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 4
+    endpoint: "tcp://127.0.0.1:5561"
+    replay_endpoint: "tcp://127.0.0.1:5569"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp5:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 5
+    endpoint: "tcp://127.0.0.1:5562"
+    replay_endpoint: "tcp://127.0.0.1:5570"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp6:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 6
+    endpoint: "tcp://127.0.0.1:5563"
+    replay_endpoint: "tcp://127.0.0.1:5571"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
+    hash_profile:
+      strategy: vllm_v1
+      algorithm: sha256
+      python_hash_seed: "vllm-none-hash"
+      index_projection: low64_be
+
+  vllm-dp7:
+    type: vLLM
+    instance_id: "vllm-0"
+    dp_rank: 7
+    endpoint: "tcp://127.0.0.1:5564"
+    replay_endpoint: "tcp://127.0.0.1:5572"
+    # 8 个 rank 共用同一个 HTTP origin；Conductor 启动时请求 /version
+    engine_http_base_url: "http://127.0.0.1:8000"
+    modelname: "qwen2.5"
+    lora_name: ""
+    tenant_id: default
+    block_size: 32
     hash_profile:
       strategy: vllm_v1
       algorithm: sha256
@@ -130,7 +259,6 @@ kvevent_instance:
       algorithm: sha256
       python_hash_seed: "vllm-none-hash"
       index_projection: low64_be
-```
 
 关键约束：
 
@@ -177,9 +305,10 @@ vLLM-Ascend 与 vLLM 使用同一套 `--kv-events-config` 开关，Conductor 侧
 ```bash
 vllm serve <model-path> \
   --host 127.0.0.1 --port 8000 \
+  --data-parallel-size 8 \
   --block-size 32 \
   --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
+  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5565","topic":"kv-events"}'
 ```
 
 3. 用 `systemctl edit vllm-ascend.service` 修改已有 unit 时，追加 `ExecStart=` 后必须重写完整启动命令（systemd 的规则）：
@@ -188,8 +317,9 @@ vllm serve <model-path> \
 [Service]
 ExecStart=
 ExecStart=/usr/local/bin/vllm serve <model-path> --host 127.0.0.1 --port 8000 \
+  --data-parallel-size 8 \
   --block-size 32 --enable-prefix-caching \
-  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5558","topic":"kv-events"}'
+  --kv-events-config '{"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://127.0.0.1:5557","replay_endpoint":"tcp://127.0.0.1:5565","topic":"kv-events"}'
 Restart=always
 ```
 
@@ -197,7 +327,8 @@ Restart=always
 
 注意事项：
 
-- 每个 vLLM-Ascend 实例（以及每个 DP rank 的 publisher）必须使用唯一的 PUB/ROUTER 端口；上例是 rank 0 的 `5557/5558`。同一台机器上多实例时按块分配，如 rank 1 用 `5567/5568`，并同步写入 Conductor 对应条目。
+- `--data-parallel-size 8` 时，vLLM 自己按 `dp_rank` 偏移端口：配置 `endpoint: "tcp://127.0.0.1:5557"` 会让 rank 0..7 分别监听 5557..5564；配置 `replay_endpoint: "tcp://127.0.0.1:5565"` 会让 rank 0..7 分别监听 5565..5572。Conductor 的 8 个条目必须逐个写偏移后的实际端口（见第 3 节配置示例），`dp_rank` 与之一一对应。若同机还有第二个 vLLM-Ascend 实例，为它另外分配两段不冲突的 8 端口区间。
+- DP=8 的 8 个 `vllm-dp*` 条目使用同一个 `instance_id: "vllm-0"`，差异只在 `dp_rank`、`endpoint`、`replay_endpoint`；这样查询结果按一个实例聚合，同时保留每个 rank 的 `dp` 命中明细。条目键名必须唯一。单个 `vllm serve --data-parallel-size 8` 只有一个 HTTP 端口，8 个条目的 `engine_http_base_url` 都填同一个 origin。
 - `engine_http_base_url` 填 vLLM-Ascend 的 HTTP 服务 origin（本机为 `http://127.0.0.1:8000`，不是 ZMQ 地址），Conductor 启动时用它探测 `/version`；探测失败不会重试，会按兼容版本 `0.29.0` 处理 `cache_salt` 编码。因此先启动 vLLM-Ascend 并确认 `http://127.0.0.1:8000/version` 可访问，再启动或重启 Conductor。
 - 固定的 vLLM / vLLM-Ascend 0.30.0 低于 0.31.0rc3，`cache_salt` 使用旧编码；Conductor 启动时通过 `http://127.0.0.1:8000/version` 探测到 0.30.0 后自动按对应编码处理。不要把 0.31.0rc3 及以上引擎混入同一上下文。
 - vLLM-Ascend 进程重启后事件序号从新进程重新开始；若 Conductor 没有随之重启，新序号可能小于 Conductor 已记录的序号而被忽略。重启 vLLM-Ascend 后同步重启 `mooncake-conductor.service` 重新订阅，索引从之后的新事件重新累积。
@@ -270,8 +401,8 @@ curl -fsS http://127.0.0.1:9003/kv_events/status
 # 1. systemd 侧无同名/孤儿 unit
 systemctl list-units --all --type=service | grep mooncake-conductor
 
-# 2. 端口未被占用（Conductor 与 ZMQ publisher 端口）
-ss -lntp | grep -E '13333|13334|5557|5558|7557'
+# 2. 端口未被占用（Conductor 端口、Mooncake master 7557、vLLM DP8 的 5557..5572）
+ss -lntp | grep -E ':(13333|13334|7557|555[7-9]|556[0-9]|557[0-2])\b'
 
 # 3. 项目目录独立，数据在项目根下
 ls -ld /opt/mooncake-conductor/{deploy,data,backups}
